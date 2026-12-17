@@ -17,6 +17,10 @@ type TLSPair struct {
 
 	// KeyPath is the path to the key.  If empty, the key will not be tracked.
 	KeyPath string
+
+	// ECHConfigPath is the path to the incoming ECH key file.  If empty, the
+	// file will not be tracked.
+	ECHConfigPath string
 }
 
 // UpdateSignal is the signal that the TLS certificate and key have been

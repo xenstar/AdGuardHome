@@ -62,6 +62,8 @@ const initialState: EncryptionState = {
     private_key_path: '',
     private_key_saved: false,
     allow_unencrypted_doh: false,
+    ech_enabled: false,
+    ech_config_file: '',
 };
 
 const [state, setState] = createStore<EncryptionState>(initialState);
@@ -87,6 +89,7 @@ const OMITTED_WHEN_EMPTY: Pick<
     | 'subject'
     | 'issuer'
     | 'key_type'
+    | 'ech_config_file'
 > = {
     server_name: '',
     port_https: 0,
@@ -98,6 +101,7 @@ const OMITTED_WHEN_EMPTY: Pick<
     // `key_type` is a union, not a string: the backend omits it for a key it
     // could not read, and the UI reads that absence as "unknown".
     key_type: undefined,
+    ech_config_file: '',
 };
 
 /**
@@ -178,6 +182,8 @@ export const setTlsConfig = async (
             certificate_path: state.certificate_path,
             private_key_path: state.private_key_path,
             private_key_saved: state.private_key_saved,
+            ech_enabled: state.ech_enabled,
+            ech_config_file: state.ech_config_file,
             ...Object.fromEntries(Object.entries(values).filter(([, v]) => v !== undefined)),
         };
 

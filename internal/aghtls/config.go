@@ -1,6 +1,7 @@
 package aghtls
 
 import (
+	"crypto/tls"
 	"slices"
 	"time"
 )
@@ -22,11 +23,14 @@ type ExtendedTLSConfig struct {
 	PrivateKey           string
 	ServerName           string
 	DNSCryptConfigFile   string
+	ECHConfigFile        string
 	CertificatePath      string
 	CertificateChain     string
 	OverrideTLSCiphers   []string
 	CertificateChainData []byte
 	PrivateKeyData       []byte
+	ECHConfigList        []byte
+	ECHKeys              []tls.EncryptedClientHelloKey
 	Status               TLSConfigStatus
 	PortDNSCrypt         uint16
 	PortDNSOverQUIC      uint16
@@ -44,6 +48,7 @@ type ExtendedTLSConfig struct {
 	ForceHTTPS     bool
 	StrictSNICheck bool
 	ServePlainDNS  bool
+	ECHEnabled     bool
 }
 
 // TLSConfigStatus contains the status of a certificate chain and key pair.
@@ -96,6 +101,15 @@ func (c *ExtendedTLSConfig) Clone() (clone *ExtendedTLSConfig) {
 	clone.OverrideTLSCiphers = slices.Clone(c.OverrideTLSCiphers)
 	clone.CertificateChainData = slices.Clone(c.CertificateChainData)
 	clone.PrivateKeyData = slices.Clone(c.PrivateKeyData)
+	clone.ECHConfigList = slices.Clone(c.ECHConfigList)
+	clone.ECHKeys = make([]tls.EncryptedClientHelloKey, len(c.ECHKeys))
+	for i, key := range c.ECHKeys {
+		clone.ECHKeys[i] = tls.EncryptedClientHelloKey{
+			Config:      slices.Clone(key.Config),
+			PrivateKey:  slices.Clone(key.PrivateKey),
+			SendAsRetry: key.SendAsRetry,
+		}
+	}
 
 	clone.Status.DNSNames = slices.Clone(c.Status.DNSNames)
 

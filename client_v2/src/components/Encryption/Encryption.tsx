@@ -19,6 +19,7 @@ import { RedirectToggle } from './blocks/RedirectToggle';
 import { ResetDnsModal } from './blocks/ResetDnsModal';
 import { ServerSettingsModal } from './blocks/ServerSettingsModal';
 import { TlsSetupWizard } from './blocks/SetupWizard';
+import { EchSettingsSection } from './blocks/EchSettingsSection';
 import s from './styles.module.pcss';
 
 export const Encryption = () => {
@@ -179,6 +180,8 @@ export const Encryption = () => {
                     <ServerSettingsRow onOpen={() => setServerSettingsOpen(true)} />
 
                     <RedirectToggle />
+
+                    <EchSettingsSection />
 
                     <DangerLink onClick={() => setResetOpen(true)}>
                         {intl.getMessage('reset_dns_protocols')}

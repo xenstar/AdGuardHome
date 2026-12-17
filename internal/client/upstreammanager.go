@@ -21,6 +21,7 @@ import (
 // configurations.
 type CommonUpstreamConfig struct {
 	Bootstrap               upstream.Resolver
+	ECHConfigs              map[string]upstream.ECHConfig
 	UpstreamTimeout         time.Duration
 	BootstrapPreferIPv6     bool
 	EDNSClientSubnetEnabled bool
@@ -225,6 +226,7 @@ func newCustomUpstreamConfig(
 			Timeout:      conf.UpstreamTimeout,
 			HTTPVersions: aghnet.UpstreamHTTPVersions(conf.UseHTTP3Upstreams),
 			PreferIPv6:   conf.BootstrapPreferIPv6,
+			ECHConfigs:   conf.ECHConfigs,
 		},
 	)
 	if err != nil {

@@ -1,7 +1,10 @@
 package configmgr
 
 import (
+	"encoding/base64"
+	"fmt"
 	"net/netip"
+	"strings"
 
 	"github.com/AdguardTeam/dnsproxy/proxy"
 	"github.com/AdguardTeam/golibs/errors"
@@ -89,6 +92,11 @@ type DNSConfig struct {
 
 	// UpstreamDNS is the list of upstream DNS servers.
 	UpstreamDNS []string `yaml:"upstream_dns"`
+
+	// UpstreamECH is the list of Encrypted Client Hello policies for outgoing
+	// encrypted upstream DNS servers.  An entry applies to every upstream line
+	// whose resolver address matches [UpstreamECHConfig.Upstream].
+	UpstreamECH []UpstreamECHConfig `yaml:"upstream_ech,omitempty"`
 
 	// CacheOptimisticAnswerTTL is the default TTL for expired cached responses.
 	CacheOptimisticAnswerTTL timeutil.Duration `yaml:"cache_optimistic_answer_ttl"`
@@ -195,6 +203,25 @@ type DNSConfig struct {
 	UsePrivateRDNS bool `yaml:"use_private_ptr_resolvers"`
 }
 
+// UpstreamECHConfig is the Encrypted Client Hello policy for one outgoing
+// encrypted DNS endpoint.
+type UpstreamECHConfig struct {
+	// Upstream is the exact resolver address, for example
+	// https://dns.example/dns-query.
+	Upstream string `yaml:"upstream" json:"upstream"`
+
+	// Mode is "off" (default), "auto", or "required".
+	Mode string `yaml:"mode,omitempty" json:"mode,omitempty"`
+
+	// ConfigList is a base64-encoded serialized ECHConfigList.  When set it
+	// takes precedence over initial discovery.
+	ConfigList string `yaml:"config_list,omitempty" json:"config_list,omitempty"`
+
+	// Discovery is an independently trusted encrypted resolver used to query
+	// HTTPS and SVCB records for the upstream.
+	Discovery string `yaml:"discovery,omitempty" json:"discovery,omitempty"`
+}
+
 // EDNSClientSubnet is the settings list for EDNS Client Subnet.
 type EDNSClientSubnet struct {
 	// CustomIP for EDNS Client Subnet.
@@ -223,7 +250,48 @@ func (c *DNSConfig) Validate() (err error) {
 		return errors.ErrNoValue
 	}
 
+	for i, e := range c.UpstreamECH {
+		err = ValidateUpstreamECHConfig(e)
+		if err != nil {
+			return fmt.Errorf("upstream_ech[%d]: %w", i, err)
+		}
+	}
+
 	// TODO(d.kolyshev):  Add more validations.
+
+	return nil
+}
+
+// ValidateUpstreamECHConfig validates one outgoing ECH policy entry.
+func ValidateUpstreamECHConfig(e UpstreamECHConfig) (err error) {
+	if strings.TrimSpace(e.Upstream) == "" {
+		return errors.Error("upstream must not be empty")
+	}
+
+	mode := strings.ToLower(strings.TrimSpace(e.Mode))
+	switch mode {
+	case "", "off":
+		return nil
+	case "auto", "required":
+		// Continue.
+	default:
+		return fmt.Errorf("unsupported mode %q", e.Mode)
+	}
+
+	if e.ConfigList == "" && strings.TrimSpace(e.Discovery) == "" {
+		return fmt.Errorf("mode %q requires config_list or discovery", mode)
+	}
+
+	if e.ConfigList != "" {
+		var list []byte
+		list, err = base64.StdEncoding.DecodeString(e.ConfigList)
+		if err != nil {
+			return fmt.Errorf("decoding config_list: %w", err)
+		}
+		if len(list) == 0 {
+			return errors.Error("config_list must not be empty")
+		}
+	}
 
 	return nil
 }

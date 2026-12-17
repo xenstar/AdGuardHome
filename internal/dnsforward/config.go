@@ -17,6 +17,7 @@ import (
 	"github.com/AdguardTeam/AdGuardHome/internal/aghnet"
 	"github.com/AdguardTeam/AdGuardHome/internal/aghslog"
 	"github.com/AdguardTeam/AdGuardHome/internal/client"
+	"github.com/AdguardTeam/AdGuardHome/internal/configmgr"
 	"github.com/AdguardTeam/dnscrypt"
 	"github.com/AdguardTeam/dnsproxy/proxy"
 	"github.com/AdguardTeam/dnsproxy/ratelimit"
@@ -64,6 +65,10 @@ type Config struct {
 
 	// UpstreamDNS is the list of upstream DNS servers.
 	UpstreamDNS []string `yaml:"upstream_dns"`
+
+	// UpstreamECH is the list of ECH policies for outgoing encrypted upstream
+	// DNS servers.
+	UpstreamECH []configmgr.UpstreamECHConfig `yaml:"upstream_ech,omitempty"`
 
 	// UpstreamDNSFileName, if set, points to the file which contains upstream
 	// DNS servers.

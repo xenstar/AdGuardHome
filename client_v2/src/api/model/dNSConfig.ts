@@ -1,5 +1,6 @@
 import type { DNSConfigBlockingMode } from './dNSConfigBlockingMode';
 import type { DNSConfigUpstreamMode } from './dNSConfigUpstreamMode';
+import type { UpstreamECHConfig } from './upstreamECHConfig';
 
 /**
  * DNS server configuration
@@ -66,4 +67,6 @@ export interface DNSConfig {
      * @minimum 1
      */
     upstream_timeout?: number;
+    /** Encrypted Client Hello policies for encrypted upstreams. */
+    upstream_ech?: UpstreamECHConfig[];
 }

@@ -187,6 +187,15 @@ type Server struct {
 	// [upstream.Resolver] interface.
 	bootResolvers []*upstream.UpstreamResolver
 
+	// echDiscoveryResolvers are the independently trusted encrypted resolvers
+	// used by outgoing ECH discovery.  They must be closed when the server
+	// stops.
+	echDiscoveryResolvers []io.Closer
+
+	// upstreamECHConfigs is the current map of outgoing ECH policies, shared
+	// with fallback and private upstream configurations.
+	upstreamECHConfigs map[string]upstream.ECHConfig
+
 	// conf is the current configuration of the server.
 	conf ServerConfig
 
@@ -340,6 +349,7 @@ func (s *Server) WriteDiskConfig(dc *configmgr.DNSConfig) {
 	dc.IpsetList = slices.Clone(sc.IpsetList)
 	dc.PrivateRDNSResolvers = slices.Clone(s.conf.LocalPTRResolvers)
 	dc.UpstreamDNS = slices.Clone(sc.UpstreamDNS)
+	dc.UpstreamECH = slices.Clone(sc.UpstreamECH)
 
 	dc.CacheOptimisticAnswerTTL = sc.CacheOptimisticAnswerTTL
 	dc.CacheOptimisticMaxAge = sc.CacheOptimisticMaxAge
@@ -585,7 +595,7 @@ func (s *Server) prepareUpstreamSettings(ctx context.Context, boot upstream.Reso
 		return fmt.Errorf("loading upstreams: %w", err)
 	}
 
-	uc, err := newUpstreamConfig(ctx, s.logger, upstreams, defaultDNSUpstream, &upstream.Options{
+	opts := &upstream.Options{
 		Logger:       aghslog.NewForUpstream(s.baseLogger, aghslog.UpstreamTypeMain),
 		Bootstrap:    boot,
 		Timeout:      s.conf.UpstreamTimeout,
@@ -600,7 +610,17 @@ func (s *Server) prepareUpstreamSettings(ctx context.Context, boot upstream.Reso
 		// TODO(a.garipov): Investigate if that's true.
 		RootCAs:      s.tlsManager.RootCAs(),
 		CipherSuites: s.conf.TLSCiphers,
-	})
+	}
+
+	echConfigs, echClosers, err := buildUpstreamECHConfigs(s.conf.UpstreamECH, opts)
+	if err != nil {
+		return fmt.Errorf("preparing upstream ech: %w", err)
+	}
+	opts.ECHConfigs = echConfigs
+	s.upstreamECHConfigs = echConfigs
+	s.echDiscoveryResolvers = echClosers
+
+	uc, err := newUpstreamConfig(ctx, s.logger, upstreams, defaultDNSUpstream, opts)
 	if err != nil {
 		if isFile {
 			// Don't return the original error as it may contain sensitive
@@ -618,6 +638,7 @@ func (s *Server) prepareUpstreamSettings(ctx context.Context, boot upstream.Reso
 		BootstrapPreferIPv6:     s.conf.BootstrapPreferIPv6,
 		EDNSClientSubnetEnabled: s.conf.EDNSClientSubnet.Enabled,
 		UseHTTP3Upstreams:       s.conf.UseHTTP3Upstreams,
+		ECHConfigs:              echConfigs,
 	})
 
 	return nil
@@ -659,9 +680,10 @@ func (s *Server) prepareLocalResolvers(ctx context.Context) (uc *proxy.UpstreamC
 	}
 
 	opts := &upstream.Options{
-		Logger:    aghslog.NewForUpstream(s.baseLogger, aghslog.UpstreamTypeLocal),
-		Bootstrap: s.bootstrap,
-		Timeout:   defaultLocalTimeout,
+		Logger:     aghslog.NewForUpstream(s.baseLogger, aghslog.UpstreamTypeLocal),
+		Bootstrap:  s.bootstrap,
+		Timeout:    defaultLocalTimeout,
+		ECHConfigs: s.upstreamECHConfigs,
 		// TODO(e.burkov): Should we verify server's certificates?
 		PreferIPv6: s.conf.BootstrapPreferIPv6,
 	}
@@ -735,6 +757,7 @@ func (s *Server) setupFallbackDNS() (uc *proxy.UpstreamConfig, err error) {
 		// TODO(s.chzhen):  Investigate if other options are needed.
 		Timeout:    s.conf.UpstreamTimeout,
 		PreferIPv6: s.conf.BootstrapPreferIPv6,
+		ECHConfigs: s.upstreamECHConfigs,
 		// TODO(e.burkov):  Use bootstrap.
 	})
 	if err != nil {
@@ -847,6 +870,11 @@ func (s *Server) stopLocked(ctx context.Context) {
 	for _, b := range s.bootResolvers {
 		logCloserErr(ctx, b, "closing bootstrap", s.logger.With("address", b.Address()))
 	}
+	for _, c := range s.echDiscoveryResolvers {
+		logCloserErr(ctx, c, "closing ech discovery resolver", s.logger)
+	}
+	s.echDiscoveryResolvers = nil
+	s.upstreamECHConfigs = nil
 
 	s.isRunning = false
 }

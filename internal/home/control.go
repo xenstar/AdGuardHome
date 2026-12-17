@@ -182,6 +182,8 @@ func (web *webAPI) registerControlHandlers() {
 	web.httpReg.Register(http.MethodGet, "/control/tls/status", web.handleTLSStatus)
 	web.httpReg.Register(http.MethodPost, "/control/tls/configure", web.handleTLSConfigure)
 	web.httpReg.Register(http.MethodPost, "/control/tls/validate", web.handleTLSValidate)
+	web.httpReg.Register(http.MethodGet, "/control/ech/info", web.handleECHInfo)
+	web.httpReg.Register(http.MethodPost, "/control/ech/check", web.handleECHCheck)
 
 	mux.Handle(
 		"/control/version.json",

@@ -15,6 +15,7 @@ import (
 	"github.com/AdguardTeam/AdGuardHome/internal/aghhttp"
 	"github.com/AdguardTeam/AdGuardHome/internal/aghnet"
 	"github.com/AdguardTeam/AdGuardHome/internal/aghslog"
+	"github.com/AdguardTeam/AdGuardHome/internal/configmgr"
 	"github.com/AdguardTeam/AdGuardHome/internal/filtering"
 	"github.com/AdguardTeam/dnsproxy/proxy"
 	"github.com/AdguardTeam/dnsproxy/upstream"
@@ -35,6 +36,10 @@ type jsonDNSConfig struct {
 
 	// UpstreamsFile is the file containing upstream DNS servers.
 	UpstreamsFile *string `json:"upstream_dns_file"`
+
+	// UpstreamECH is the list of Encrypted Client Hello policies for outgoing
+	// encrypted upstream DNS servers.
+	UpstreamECH *[]configmgr.UpstreamECHConfig `json:"upstream_ech,omitempty"`
 
 	// Bootstraps is the list of DNS servers resolving IP addresses of the
 	// upstream DoH/DoT resolvers.
@@ -146,6 +151,11 @@ func (s *Server) getDNSConfig(ctx context.Context) (c *jsonDNSConfig) {
 	upstreamFile := s.conf.UpstreamDNSFileName
 	bootstraps := stringutil.CloneSliceOrEmpty(s.conf.BootstrapDNS)
 	fallbacks := stringutil.CloneSliceOrEmpty(s.conf.FallbackDNS)
+	var upstreamECH *[]configmgr.UpstreamECHConfig
+	if len(s.conf.UpstreamECH) > 0 {
+		entries := slices.Clone(s.conf.UpstreamECH)
+		upstreamECH = &entries
+	}
 	blockingMode, blockingIPv4, blockingIPv6 := s.dnsFilter.BlockingMode()
 	blockedResponseTTL := s.dnsFilter.BlockedResponseTTL()
 	ratelimit := s.conf.Ratelimit
@@ -192,6 +202,7 @@ func (s *Server) getDNSConfig(ctx context.Context) (c *jsonDNSConfig) {
 	return &jsonDNSConfig{
 		Upstreams:                &upstreams,
 		UpstreamsFile:            &upstreamFile,
+		UpstreamECH:              upstreamECH,
 		Bootstraps:               &bootstraps,
 		Fallbacks:                &fallbacks,
 		ProtectionEnabled:        &protectionEnabled,
@@ -247,6 +258,21 @@ func (s *Server) handleGetConfig(w http.ResponseWriter, r *http.Request) {
 
 	resp := s.getDNSConfig(ctx)
 	aghhttp.WriteJSONResponseOK(ctx, s.logger, w, r, resp)
+}
+
+// handleUpstreamECHStatus handles requests to GET /control/upstream_ech/status.
+func (s *Server) handleUpstreamECHStatus(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+
+	s.serverLock.RLock()
+	uc := s.conf.UpstreamConfig
+	entries := slices.Clone(s.conf.UpstreamECH)
+	s.serverLock.RUnlock()
+
+	statuses := upstreamECHStatuses(uc, entries)
+	aghhttp.WriteJSONResponseOK(ctx, s.logger, w, r, map[string]any{
+		"statuses": statuses,
+	})
 }
 
 // checkBlockingMode returns an error if blocking mode is invalid.
@@ -450,6 +476,13 @@ func (req *jsonDNSConfig) validateUpstreamDNSServers(
 		err = errors.WithDeferred(err, uc.Close())
 		if err != nil {
 			return fmt.Errorf("fallback servers: %w", err)
+		}
+	}
+
+	if req.UpstreamECH != nil {
+		err = checkUpstreamECH(*req.UpstreamECH)
+		if err != nil {
+			return err
 		}
 	}
 
@@ -706,6 +739,7 @@ func setIfNotNil[T any](currentPtr, newPtr *T) (hasSet bool) {
 func (s *Server) setConfigRestartable(dc *jsonDNSConfig) (shouldRestart bool) {
 	for _, hasSet := range []bool{
 		setIfNotNil(&s.conf.UpstreamDNS, dc.Upstreams),
+		setIfNotNil(&s.conf.UpstreamECH, dc.UpstreamECH),
 		setIfNotNil(&s.conf.LocalPTRResolvers, dc.LocalPTRUpstreams),
 		setIfNotNil(&s.conf.UpstreamDNSFileName, dc.UpstreamsFile),
 		setIfNotNil(&s.conf.BootstrapDNS, dc.Bootstraps),
@@ -879,6 +913,11 @@ func (s *Server) registerHandlers() {
 
 	s.conf.HTTPReg.Register(http.MethodGet, "/control/dns_info", s.handleGetConfig)
 	s.conf.HTTPReg.Register(http.MethodPost, "/control/dns_config", s.handleSetConfig)
+	s.conf.HTTPReg.Register(
+		http.MethodGet,
+		"/control/upstream_ech/status",
+		s.handleUpstreamECHStatus,
+	)
 	s.conf.HTTPReg.Register(http.MethodPost, "/control/test_upstream_dns", s.handleTestUpstreamDNS)
 	s.conf.HTTPReg.Register(http.MethodPost, "/control/protection", s.handleSetProtection)
 

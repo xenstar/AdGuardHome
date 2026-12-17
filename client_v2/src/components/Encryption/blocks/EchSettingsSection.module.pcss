@@ -1,0 +1,111 @@
+.section {
+    padding-top: 24px;
+}
+
+.intro {
+    padding: 0 16px 12px;
+}
+
+.panel {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    margin: 8px 16px 16px;
+    padding: 16px;
+    border: 1px solid var(--default-item-divider);
+    border-radius: 12px;
+    background: var(--page-background-additional);
+}
+
+.actions {
+    display: flex;
+    justify-content: flex-end;
+}
+
+.hint {
+    margin: 0;
+}
+
+.notice {
+    margin: 0;
+}
+
+.field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+}
+
+.label {
+    font-size: 12px;
+    font-weight: var(--weight-semi-bold);
+    color: var(--default-description-text);
+}
+
+.statusGrid,
+.resultRow {
+    display: grid;
+    grid-template-columns: minmax(140px, 0.45fr) minmax(0, 1.55fr);
+    gap: 12px;
+    align-items: start;
+}
+
+.statusGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.statusGrid > div {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.subheading {
+    margin: 0;
+    font-size: 16px;
+    font-weight: var(--weight-semi-bold);
+    color: var(--default-main-text);
+}
+
+.diagnosticInputs {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+    gap: 12px;
+    align-items: end;
+}
+
+.result {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding-top: 12px;
+    border-top: 1px solid var(--default-item-divider);
+    overflow-wrap: anywhere;
+}
+
+.record {
+    display: block;
+    padding: 8px;
+    border-radius: 8px;
+    background: var(--page-background);
+    font-size: 12px;
+    white-space: pre-wrap;
+}
+
+.rules {
+    margin: 0;
+    padding-left: 20px;
+}
+
+@media (max-width: 768px) {
+    .diagnosticInputs {
+        grid-template-columns: 1fr;
+    }
+
+    .statusGrid,
+    .resultRow {
+        grid-template-columns: 1fr;
+        gap: 2px;
+    }
+}

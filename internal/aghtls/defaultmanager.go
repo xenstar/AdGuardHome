@@ -51,6 +51,7 @@ type DefaultManagerConfig struct {
 // TODO(e.burkov):  Add tests.
 type DefaultManager struct {
 	certLastMod time.Time
+	echLastMod  time.Time
 	watcher     aghos.FSWatcher
 	logger      *slog.Logger
 
@@ -99,9 +100,14 @@ func NewDefaultManager(
 		return mgr, nil
 	}
 
+	echPath := ""
+	if mgr.extTLSConf.ECHEnabled {
+		echPath = mgr.extTLSConf.ECHConfigFile
+	}
 	err = mgr.Set(ctx, TLSPair{
-		CertPath: mgr.extTLSConf.CertificatePath,
-		KeyPath:  mgr.extTLSConf.PrivateKeyPath,
+		CertPath:      mgr.extTLSConf.CertificatePath,
+		KeyPath:       mgr.extTLSConf.PrivateKeyPath,
+		ECHConfigPath: echPath,
 	})
 	if err != nil {
 		mgr.logger.ErrorContext(ctx, "setting tls files", slogutil.KeyError, err)
@@ -167,12 +173,25 @@ func (mgr *DefaultManager) prepareTLSConfig(ctx context.Context) (err error) {
 
 	mgr.tlsCert = &cert
 	mgr.setCertFileTime(ctx)
+	err = mgr.loadECHConfigLocked(ctx, mgr.extTLSConf)
+	if err != nil {
+		mgr.extTLSConf.Enabled = false
+
+		return err
+	}
+	mgr.setECHFileTime(ctx)
+
+	minVersion := uint16(tls.VersionTLS12)
+	if mgr.extTLSConf.Enabled && mgr.extTLSConf.ECHEnabled {
+		minVersion = tls.VersionTLS13
+	}
 	mgr.tlsConf = &tls.Config{
 		RootCAs:        mgr.rootCerts,
 		CipherSuites:   mgr.customCipherIDs,
 		GetCertificate: mgr.onGetCertificate,
-		MinVersion:     tls.VersionTLS12,
+		MinVersion:     minVersion,
 	}
+	mgr.applyECHConfigLocked(mgr.extTLSConf)
 
 	return nil
 }
@@ -190,7 +209,13 @@ func (mgr *DefaultManager) Set(ctx context.Context, certKey TLSPair) (err error)
 
 // setLocked sets the TLS certificate and key.  mgr.mu must be locked.
 func (mgr *DefaultManager) setLocked(ctx context.Context, certKey TLSPair) (err error) {
-	mgr.logger.DebugContext(ctx, "setting", "cert", certKey.CertPath, "key", certKey.KeyPath)
+	mgr.logger.DebugContext(
+		ctx,
+		"setting",
+		"cert", certKey.CertPath,
+		"key", certKey.KeyPath,
+		"ech", certKey.ECHConfigPath,
+	)
 
 	var errs []error
 
@@ -198,8 +223,10 @@ func (mgr *DefaultManager) setLocked(ctx context.Context, certKey TLSPair) (err 
 
 	errs = mgr.appendUnwatchErr(errs, "old cert", old.CertPath)
 	errs = mgr.appendUnwatchErr(errs, "old key", old.KeyPath)
+	errs = mgr.appendUnwatchErr(errs, "old ech", old.ECHConfigPath)
 	errs = mgr.appendWatchErr(errs, "new cert", certKey.CertPath)
 	errs = mgr.appendWatchErr(errs, "new key", certKey.KeyPath)
+	errs = mgr.appendWatchErr(errs, "new ech", certKey.ECHConfigPath)
 
 	mgr.pair = certKey
 
@@ -329,32 +356,40 @@ func (mgr *DefaultManager) reload(ctx context.Context) {
 
 	tlsConfPtr := mgr.extTLSConf
 
-	if !tlsConfPtr.Enabled || len(tlsConfPtr.CertificatePath) == 0 {
+	if !tlsConfPtr.Enabled {
 		return
 	}
 
-	certPath := tlsConfPtr.CertificatePath
-	fi, err := os.Stat(certPath)
-	if err != nil {
-		mgr.logger.ErrorContext(ctx, "checking certificate file", slogutil.KeyError, err)
+	certModified, certMod := mgr.fileModified(
+		ctx,
+		"certificate",
+		tlsConfPtr.CertificatePath,
+		mgr.certLastMod,
+	)
+	echPath := ""
+	if tlsConfPtr.ECHEnabled {
+		echPath = tlsConfPtr.ECHConfigFile
+	}
+	echModified, echMod := mgr.fileModified(ctx, "ech key", echPath, mgr.echLastMod)
+	if !certModified && !echModified {
+		mgr.logger.DebugContext(ctx, "tls files are not modified")
 
 		return
 	}
-
-	if fi.ModTime().UTC().Equal(mgr.certLastMod) {
-		mgr.logger.InfoContext(ctx, "certificate file is not modified")
-
-		return
-	}
-
-	mgr.logger.InfoContext(ctx, "certificate file is modified")
 
 	extTLSConf := *tlsConfPtr
 	status := &TLSConfigStatus{}
 
-	err = LoadTLSConfig(ctx, mgr.logger, mgr, &extTLSConf, status)
+	err := LoadTLSConfig(ctx, mgr.logger, mgr, &extTLSConf, status)
 	if err != nil {
 		mgr.logger.WarnContext(ctx, "reloading interrupted", slogutil.KeyError, err)
+
+		return
+	}
+
+	err = mgr.loadECHConfigLocked(ctx, &extTLSConf)
+	if err != nil {
+		mgr.logger.WarnContext(ctx, "reloading ech config interrupted", slogutil.KeyError, err)
 
 		return
 	}
@@ -366,10 +401,36 @@ func (mgr *DefaultManager) reload(ctx context.Context) {
 		return
 	}
 
+	mgr.applyECHConfigLocked(&extTLSConf)
 	extTLSConf.Status = *status
 
 	mgr.extTLSConf = &extTLSConf
-	mgr.certLastMod = fi.ModTime().UTC()
+	if certModified {
+		mgr.certLastMod = certMod
+	}
+	if echModified {
+		mgr.echLastMod = echMod
+	}
+}
+
+func (mgr *DefaultManager) fileModified(
+	ctx context.Context,
+	kind, path string,
+	last time.Time,
+) (modified bool, mod time.Time) {
+	if path == "" {
+		return false, time.Time{}
+	}
+
+	fi, err := os.Stat(path)
+	if err != nil {
+		mgr.logger.ErrorContext(ctx, "checking "+kind+" file", slogutil.KeyError, err)
+
+		return false, time.Time{}
+	}
+	mod = fi.ModTime().UTC()
+
+	return !mod.Equal(last), mod
 }
 
 // CipherSuites implements the [Manager] interface for *DefaultManager.  It
@@ -427,6 +488,13 @@ func (mgr *DefaultManager) SetExtendedTLSConfig(
 	mgr.mu.Lock()
 	defer mgr.mu.Unlock()
 
+	err = mgr.loadECHConfigLocked(ctx, newConf)
+	if err != nil {
+		mgr.logger.ErrorContext(ctx, "loading ech config", slogutil.KeyError, err)
+
+		return false, err
+	}
+
 	err = mgr.updateTLSCert(newConf)
 	if err != nil {
 		mgr.logger.ErrorContext(ctx, "updating tls certificate", slogutil.KeyError, err)
@@ -449,21 +517,27 @@ func (mgr *DefaultManager) SetExtendedTLSConfig(
 	}
 
 	mgr.extTLSConf = newConf
+	mgr.applyECHConfigLocked(newConf)
 
-	certPath, keyPath := "", ""
+	certPath, keyPath, echPath := "", "", ""
 	if newConf.Enabled {
 		certPath, keyPath = newConf.CertificatePath, newConf.PrivateKeyPath
+		if newConf.ECHEnabled {
+			echPath = newConf.ECHConfigFile
+		}
 	}
 
 	err = mgr.setLocked(ctx, TLSPair{
-		CertPath: certPath,
-		KeyPath:  keyPath,
+		CertPath:      certPath,
+		KeyPath:       keyPath,
+		ECHConfigPath: echPath,
 	})
 	if err != nil {
 		mgr.logger.ErrorContext(ctx, "setting tls files", slogutil.KeyError, err)
 	}
 
 	mgr.setCertFileTime(ctx)
+	mgr.setECHFileTime(ctx)
 
 	return restartHTTPS, nil
 }
@@ -552,6 +626,91 @@ func (mgr *DefaultManager) setCertFileTime(ctx context.Context) {
 	}
 
 	mgr.certLastMod = fi.ModTime().UTC()
+}
+
+func (mgr *DefaultManager) setECHFileTime(ctx context.Context) {
+	if !mgr.extTLSConf.Enabled ||
+		!mgr.extTLSConf.ECHEnabled ||
+		mgr.extTLSConf.ECHConfigFile == "" {
+		mgr.echLastMod = time.Time{}
+
+		return
+	}
+
+	fi, err := os.Stat(mgr.extTLSConf.ECHConfigFile)
+	if err != nil {
+		mgr.logger.ErrorContext(ctx, "looking up ech config path", slogutil.KeyError, err)
+		mgr.echLastMod = time.Time{}
+
+		return
+	}
+
+	mgr.echLastMod = fi.ModTime().UTC()
+}
+
+// loadECHConfigLocked loads and validates the incoming ECH key file into ext.
+// A failed load never returns partially populated key material.
+func (mgr *DefaultManager) loadECHConfigLocked(
+	ctx context.Context,
+	ext *ExtendedTLSConfig,
+) (err error) {
+	ext.ECHKeys = nil
+	ext.ECHConfigList = nil
+
+	if !ext.Enabled || !ext.ECHEnabled {
+		return nil
+	}
+	if ext.ECHConfigFile == "" {
+		return fmt.Errorf("incoming ECH is enabled but ech_config_file is empty")
+	}
+
+	cert, err := tls.X509KeyPair(ext.CertificateChainData, ext.PrivateKeyData)
+	if err != nil {
+		return fmt.Errorf("parsing tls certificate for ECH: %w", err)
+	}
+
+	keys, list, err := LoadECHConfigFile(ext.ECHConfigFile, cert.Leaf)
+	if err != nil {
+		return err
+	}
+
+	ext.ECHKeys = keys
+	ext.ECHConfigList = list
+	mgr.logger.InfoContext(
+		ctx,
+		"loaded incoming ech configuration",
+		"keys", len(keys),
+		"config_bytes", len(list),
+	)
+
+	return nil
+}
+
+// applyECHConfigLocked applies the validated ECH fields to mgr.tlsConf.
+// mgr.mu must be locked.
+func (mgr *DefaultManager) applyECHConfigLocked(ext *ExtendedTLSConfig) {
+	if mgr.tlsConf == nil {
+		return
+	}
+
+	if !ext.Enabled || !ext.ECHEnabled {
+		mgr.tlsConf.MinVersion = tls.VersionTLS12
+		mgr.tlsConf.EncryptedClientHelloKeys = nil
+
+		return
+	}
+
+	keys := make([]tls.EncryptedClientHelloKey, len(ext.ECHKeys))
+	for i, key := range ext.ECHKeys {
+		keys[i] = tls.EncryptedClientHelloKey{
+			Config:      slices.Clone(key.Config),
+			PrivateKey:  slices.Clone(key.PrivateKey),
+			SendAsRetry: key.SendAsRetry,
+		}
+	}
+
+	mgr.tlsConf.MinVersion = tls.VersionTLS13
+	mgr.tlsConf.EncryptedClientHelloKeys = keys
 }
 
 // LoadTLSConfig loads and validates the TLS configuration.  It also sets

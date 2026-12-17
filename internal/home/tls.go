@@ -67,6 +67,10 @@ type tlsConfigSettings struct {
 	// https://github.com/AdguardTeam/dnscrypt.
 	DNSCryptConfigFile string `json:"dnscrypt_config_file"`
 
+	// ECHConfigFile is the path to the restricted incoming ECH key file.  It
+	// must be set when [tlsConfigSettings.ECHEnabled] is true.
+	ECHConfigFile string `json:"ech_config_file,omitempty"`
+
 	// ServerName is the hostname of the HTTPS/TLS server.
 	ServerName string `json:"server_name,omitempty"`
 
@@ -96,6 +100,10 @@ type tlsConfigSettings struct {
 
 	// ForceHTTPS, if true, forces an HTTP to HTTPS redirect.
 	ForceHTTPS bool `json:"force_https"`
+
+	// ECHEnabled enables Encrypted Client Hello for incoming encrypted DNS
+	// listeners terminated by AdGuard Home.
+	ECHEnabled bool `json:"ech_enabled"`
 }
 
 // tlsConfig is the TLS configuration and status response.
@@ -145,6 +153,8 @@ func confFromTLSSettings(
 	conf.PortHTTPS = s.PortHTTPS
 	conf.Enabled = s.Enabled
 	conf.ForceHTTPS = s.ForceHTTPS
+	conf.ECHConfigFile = s.ECHConfigFile
+	conf.ECHEnabled = s.ECHEnabled
 
 	return conf
 }
@@ -165,6 +175,8 @@ func confToTLSSettings(conf *aghtls.ExtendedTLSConfig) (s *tlsConfigSettings) {
 		PortHTTPS:          conf.PortHTTPS,
 		Enabled:            conf.Enabled,
 		ForceHTTPS:         conf.ForceHTTPS,
+		ECHConfigFile:      conf.ECHConfigFile,
+		ECHEnabled:         conf.ECHEnabled,
 	}
 }
 

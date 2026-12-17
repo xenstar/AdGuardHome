@@ -44,6 +44,8 @@ export const defaultTlsValues: Required<EncryptionFormValues> = {
     certificate_source: ENCRYPTION_SOURCE.PATH,
     key_source: ENCRYPTION_SOURCE.PATH,
     private_key_saved: false,
+    ech_enabled: false,
+    ech_config_file: '',
 };
 
 /**
@@ -109,6 +111,8 @@ export const getStoreFormValues = (
             ? ENCRYPTION_SOURCE.CONTENT
             : ENCRYPTION_SOURCE.PATH,
     private_key_saved: encryptionState.private_key_saved,
+    ech_enabled: encryptionState.ech_enabled,
+    ech_config_file: encryptionState.ech_config_file,
     ...overrides,
 });
 

@@ -50,6 +50,10 @@ export interface TlsConfig {
     valid_pair?: boolean;
     /** Set to true if plain DNS is allowed for incoming requests. */
     serve_plain_dns?: boolean;
+    /** Enable Encrypted Client Hello for encrypted DNS listeners. */
+    ech_enabled?: boolean;
+    /** Path to the ECH key configuration file. */
+    ech_config_file?: string;
     /** The DNSCrypt port.  If 0, DNSCrypt is disabled.  This property is only used in responses and is ignored in requests. */
     readonly port_dnscrypt?: number;
     /** Path to the DNSCrypt configuration file.  This property is only used in responses and is ignored in requests. */

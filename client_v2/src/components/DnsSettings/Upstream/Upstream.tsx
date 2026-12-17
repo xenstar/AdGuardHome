@@ -23,6 +23,7 @@ import { ServerAddressesDialog } from './blocks/ServerAddressesDialog';
 import { FallbackDnsDialog } from './blocks/FallbackDnsDialog';
 import { BootstrapDnsDialog } from './blocks/BootstrapDnsDialog';
 import { TimeoutDialog } from './blocks/TimeoutDialog';
+import { UpstreamEchDialog } from './blocks/UpstreamEchDialog';
 import { Paths } from 'panel/components/Routes/Paths';
 
 export const Upstream = () => {
@@ -33,6 +34,7 @@ export const Upstream = () => {
     const fallbackDialog = useDialog();
     const bootstrapDialog = useDialog();
     const timeoutDialog = useDialog();
+    const upstreamEchDialog = useDialog();
 
     const upstreamModeValue = createMemo(() =>
         getUpstreamModeSummary(dnsConfigState.upstream_mode),
@@ -47,6 +49,17 @@ export const Upstream = () => {
         getUpstreamServersSummary(dnsConfigState.bootstrap_dns),
     );
     const timeoutValue = createMemo(() => getTtlSummary(dnsConfigState.upstream_timeout));
+    const upstreamEchValue = createMemo(() => {
+        const entries = dnsConfigState.upstream_ech ?? [];
+        if (entries.length === 0) {
+            return intl.getMessage('none_text');
+        }
+        const enabled = entries.filter((entry) => entry.mode !== 'off').length;
+        return intl.getMessage('ech_upstream_summary', {
+            enabled,
+            total: entries.length,
+        });
+    });
 
     const processing = () => dnsConfigState.processingSetConfig;
 
@@ -153,6 +166,15 @@ export const Upstream = () => {
                 onClick={timeoutDialog.openDialog}
             />
 
+            <SettingRow
+                variant="link"
+                id="upstream_ech"
+                title={intl.getMessage('ech_upstream_title')}
+                description={intl.getMessage('ech_upstream_desc')}
+                value={upstreamEchValue()}
+                onClick={upstreamEchDialog.openDialog}
+            />
+
             <div class={theme.form.actionRow}>
                 <Button
                     variant="secondary"
@@ -198,6 +220,11 @@ export const Upstream = () => {
             <TimeoutDialog
                 open={timeoutDialog.open}
                 onClose={timeoutDialog.closeDialog}
+                processing={processing()}
+            />
+            <UpstreamEchDialog
+                open={upstreamEchDialog.open}
+                onClose={upstreamEchDialog.closeDialog}
                 processing={processing()}
             />
         </div>

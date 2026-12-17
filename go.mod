@@ -157,3 +157,7 @@ tool (
 
 // See CVE-2026-98432.
 godebug multipathtcp=0
+
+// Stacked-PR replacement for the outgoing ECH changes in dnsproxy.  Remove
+// this directive and pin the released dnsproxy version after that PR merges.
+replace github.com/AdguardTeam/dnsproxy => github.com/xenstar/dnsproxy v0.0.0-20261217204633-8fc30928ce6c

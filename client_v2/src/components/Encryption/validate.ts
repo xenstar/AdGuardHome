@@ -24,6 +24,8 @@ export type EncryptionFormValues = {
     certificate_source?: string;
     key_source?: string;
     private_key_saved?: boolean;
+    ech_enabled?: boolean;
+    ech_config_file?: string;
 };
 
 const validateCertPath = (value?: string): string | undefined => {

@@ -103,6 +103,61 @@
         '500':
           'description': >
             Failed to apply the configuration or to reconfigure the DNS server.
+  '/upstream_ech/status':
+    'get':
+      'tags':
+      - 'global'
+      'operationId': 'upstreamEchStatus'
+      'summary': 'Get outgoing ECH status for configured upstreams'
+      'responses':
+        '200':
+          'description': 'OK'
+          'content':
+            'application/json':
+              'schema':
+                'type': 'object'
+                'properties':
+                  'statuses':
+                    'type': 'array'
+                    'items':
+                      '$ref': '#/components/schemas/UpstreamECHStatus'
+  '/ech/info':
+    'get':
+      'tags':
+      - 'tls'
+      'operationId': 'echInfo'
+      'summary': 'Get incoming ECH and local DoH setup information'
+      'responses':
+        '200':
+          'description': 'OK'
+          'content':
+            'application/json':
+              'schema':
+                'type': 'object'
+  '/ech/check':
+    'post':
+      'tags':
+      - 'tls'
+      'operationId': 'echCheck'
+      'summary': 'Check HTTPS/SVCB records and local DoH transport'
+      'requestBody':
+        'required': true
+        'content':
+          'application/json':
+            'schema':
+              'type': 'object'
+              'properties':
+                'name':
+                  'type': 'string'
+                'client_id':
+                  'type': 'string'
+      'responses':
+        '200':
+          'description': 'OK'
+          'content':
+            'application/json':
+              'schema':
+                'type': 'object'
   '/protection':
     'post':
       'tags':
@@ -1531,6 +1586,51 @@
           'type': 'integer'
           'minimum': 1
           'description': 'The number of seconds to wait for a response from the upstream server'
+        'upstream_ech':
+          'type': 'array'
+          'description': 'Encrypted Client Hello policies for encrypted upstreams.'
+          'items':
+            '$ref': '#/components/schemas/UpstreamECHConfig'
+    'UpstreamECHConfig':
+      'type': 'object'
+      'description': 'Encrypted Client Hello configuration for one encrypted upstream.'
+      'required':
+      - 'upstream'
+      'properties':
+        'upstream':
+          'type': 'string'
+          'description': 'Exact encrypted upstream address.'
+        'mode':
+          'type': 'string'
+          'enum':
+          - 'off'
+          - 'auto'
+          - 'required'
+          'default': 'off'
+        'config_list':
+          'type': 'string'
+          'description': 'Base64-encoded ECHConfigList.'
+        'discovery':
+          'type': 'string'
+          'description': 'Independently trusted encrypted discovery resolver.'
+    'UpstreamECHStatus':
+      'type': 'object'
+      'properties':
+        'upstream':
+          'type': 'string'
+        'mode':
+          'type': 'string'
+        'config_ready':
+          'type': 'boolean'
+        'ech_accepted':
+          'type': 'boolean'
+        'rejected':
+          'type': 'boolean'
+        'last_handshake':
+          'type': 'string'
+          'format': 'date-time'
+        'last_error':
+          'type': 'string'
     'UpstreamsConfig':
       'type': 'object'
       'description': 'Upstream configuration to be tested'
@@ -2390,6 +2490,12 @@
           'example': true
           'description': >
             Set to true if plain DNS is allowed for incoming requests.
+        'ech_enabled':
+          'type': 'boolean'
+          'description': 'Enable Encrypted Client Hello for encrypted DNS listeners.'
+        'ech_config_file':
+          'type': 'string'
+          'description': 'Path to the ECH key configuration file.'
         'port_dnscrypt':
           'type': 'integer'
           'format': 'uint16'

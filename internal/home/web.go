@@ -639,12 +639,19 @@ func (web *webAPI) handleTLSValidate(w http.ResponseWriter, r *http.Request) {
 // be nil.
 func (web *webAPI) validateTLSSettings(setts *tlsConfigSettingsExt) (err error) {
 	if !setts.Enabled {
+		if setts.ECHEnabled {
+			return errors.Error("incoming ECH requires encrypted DNS to be enabled")
+		}
 		if setts.ServePlainDNS == aghalg.NBFalse {
 			// TODO(a.garipov): Support full disabling of all DNS.
 			return errors.Error("plain DNS is required in case encryption protocols are disabled")
 		}
 
 		return nil
+	}
+
+	if setts.ECHEnabled && setts.ECHConfigFile == "" {
+		return errors.Error("an ECH key file is required when incoming ECH is enabled")
 	}
 
 	var (
@@ -870,7 +877,7 @@ func (web *webAPI) handleTLSConfigure(w http.ResponseWriter, r *http.Request) {
 
 	restartHTTPS, err = web.tlsManager.SetExtendedTLSConfig(ctx, req.ServePlainDNS, newTLSConf)
 	if err != nil {
-		aghhttp.ErrorAndLog(ctx, web.logger, r, w, http.StatusInternalServerError, "%s", err)
+		aghhttp.ErrorAndLog(ctx, web.logger, r, w, http.StatusBadRequest, "%s", err)
 
 		return
 	}

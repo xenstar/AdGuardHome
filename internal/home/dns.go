@@ -320,6 +320,7 @@ func dnsConfigToInternal(
 		RatelimitWhitelist:       c.RatelimitWhitelist,
 		RefuseAny:                c.RefuseAny,
 		UpstreamDNS:              c.UpstreamDNS,
+		UpstreamECH:              append([]configmgr.UpstreamECHConfig(nil), c.UpstreamECH...),
 		UpstreamDNSFileName:      c.UpstreamDNSFileName,
 		BootstrapDNS:             c.BootstrapDNS,
 		FallbackDNS:              c.FallbackDNS,

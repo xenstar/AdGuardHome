@@ -6,6 +6,7 @@ import intl from 'panel/common/intl';
 import { splitByNewLine } from 'panel/helpers/helpers';
 import { DNS_REQUEST_OPTIONS, BLOCKING_MODES } from 'panel/helpers/constants';
 import type { DNSConfig, DNSConfigBlockingMode, DNSConfigUpstreamMode } from 'panel/api/model';
+import type { UpstreamECHConfig } from 'panel/api/model';
 
 type DnsConfigState = {
     processingGetConfig: boolean;
@@ -39,6 +40,7 @@ type DnsConfigState = {
     cache_ttl_min?: number;
     cache_optimistic?: boolean;
     cache_enabled?: boolean;
+    upstream_ech: UpstreamECHConfig[];
 };
 
 export const DEFAULT_BLOCKING_IPV4 = '0.0.0.0';
@@ -67,6 +69,7 @@ const initialState: DnsConfigState = {
     resolve_clients: false,
     use_private_ptr_resolvers: false,
     default_local_ptr_upstreams: [],
+    upstream_ech: [],
 };
 
 const [state, setState] = createStore<DnsConfigState>(initialState);
@@ -85,6 +88,7 @@ export const getDnsConfig = async () => {
             local_ptr_upstreams: data.local_ptr_upstreams?.join('\n') || '',
             upstream_dns: data.upstream_dns?.join('\n') || '',
             ratelimit_whitelist: data.ratelimit_whitelist?.join('\n') || '',
+            upstream_ech: data.upstream_ech ?? [],
             processingGetConfig: false,
             initialized: true,
         });

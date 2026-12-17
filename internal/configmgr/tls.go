@@ -27,6 +27,10 @@ type TLSConfig struct {
 	// https://github.com/AdguardTeam/dnscrypt.
 	DNSCryptConfigFile string `yaml:"dnscrypt_config_file"`
 
+	// ECHConfigFile is the path to the restricted incoming ECH key file.
+	// It must be set when [TLSConfig.ECHEnabled] is true.
+	ECHConfigFile string `yaml:"ech_config_file,omitempty"`
+
 	// ServerName is the hostname of the HTTPS/TLS server.
 	ServerName string `yaml:"server_name"`
 
@@ -58,6 +62,10 @@ type TLSConfig struct {
 	// Enabled indicates whether encryption (DoT/DoH/HTTPS) is enabled.
 	Enabled bool `yaml:"enabled"`
 
+	// ECHEnabled enables Encrypted Client Hello for incoming encrypted DNS
+	// listeners.  It requires [TLSConfig.Enabled] and an ECH key file.
+	ECHEnabled bool `yaml:"ech_enabled,omitempty"`
+
 	// ForceHTTPS, if true, forces an HTTP to HTTPS redirect.
 	ForceHTTPS bool `yaml:"force_https"`
 
@@ -80,6 +88,10 @@ func (c *TLSConfig) Validate() (err error) {
 		return fmt.Errorf("override_tls_ciphers: %w", err)
 	}
 
+	if c.ECHEnabled && c.ECHConfigFile == "" {
+		return fmt.Errorf("ech_config_file is required when ech_enabled is true")
+	}
+
 	// TODO(d.kolyshev):  Add more validations.
 
 	return nil
@@ -93,6 +105,7 @@ func (c *TLSConfig) ToInternal() (conf *aghtls.ExtendedTLSConfig) {
 		PrivateKey:         c.PrivateKey,
 		ServerName:         c.ServerName,
 		DNSCryptConfigFile: c.DNSCryptConfigFile,
+		ECHConfigFile:      c.ECHConfigFile,
 		CertificatePath:    c.CertificatePath,
 		CertificateChain:   c.CertificateChain,
 		OverrideTLSCiphers: slices.Clone(c.OverrideTLSCiphers),
@@ -101,6 +114,7 @@ func (c *TLSConfig) ToInternal() (conf *aghtls.ExtendedTLSConfig) {
 		PortDNSOverTLS:     c.PortDNSOverTLS,
 		PortHTTPS:          c.PortHTTPS,
 		Enabled:            c.Enabled,
+		ECHEnabled:         c.ECHEnabled,
 		ForceHTTPS:         c.ForceHTTPS,
 		StrictSNICheck:     c.StrictSNICheck,
 	}
@@ -113,6 +127,7 @@ func NewTLSConfig(conf *aghtls.ExtendedTLSConfig) (c *TLSConfig) {
 		CertificateChain:   conf.CertificateChain,
 		CertificatePath:    conf.CertificatePath,
 		DNSCryptConfigFile: conf.DNSCryptConfigFile,
+		ECHConfigFile:      conf.ECHConfigFile,
 		ServerName:         conf.ServerName,
 		PrivateKey:         conf.PrivateKey,
 		PrivateKeyPath:     conf.PrivateKeyPath,
@@ -122,6 +137,7 @@ func NewTLSConfig(conf *aghtls.ExtendedTLSConfig) (c *TLSConfig) {
 		PortDNSOverTLS:     conf.PortDNSOverTLS,
 		PortHTTPS:          conf.PortHTTPS,
 		Enabled:            conf.Enabled,
+		ECHEnabled:         conf.ECHEnabled,
 		ForceHTTPS:         conf.ForceHTTPS,
 		StrictSNICheck:     conf.StrictSNICheck,
 	}
